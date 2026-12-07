@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { dirname, join } from "node:path";
 import * as fs from "node:fs/promises";
 
@@ -7,7 +7,7 @@ import * as fs from "node:fs/promises";
  *
  * `features` controls which modules are installed at extension load time.
  * The rest are per-feature settings. Config is merged from
- * `~/.pi/agent/pi-omp.json` (global) then `<cwd>/.pi/pi-omp.json` (project wins).
+ * `<agent dir>/pi-omp.json` (global; ~/.pi/agent unless PI_CODING_AGENT_DIR is set) then `<cwd>/.pi/pi-omp.json` (project wins).
  */
 
 export const FEATURE_KEYS = [
@@ -95,8 +95,9 @@ export const DEFAULT_CONFIG: PiOmpConfig = {
 
 export const CONFIG_FILENAME = "pi-omp.json";
 
+/** Pi's agent directory: honors PI_CODING_AGENT_DIR, as Pi itself does, else ~/.pi/agent. */
 function globalConfigDir(): string {
-	return join(homedir(), ".pi", "agent");
+	return getAgentDir();
 }
 
 export function globalConfigPath(): string {
@@ -169,15 +170,27 @@ export async function loadConfig(cwd: string): Promise<PiOmpConfig> {
 	return mergeConfig(mergeConfig(structuredClone(DEFAULT_CONFIG), global), project);
 }
 
+/** Top-level sections a save replaces; every other key in the file is kept. */
+export type ConfigPatch = Partial<PiOmpConfig>;
+
 /**
- * Save a config. Writes to the project file if one already exists (keeps the
- * project-scoped override authoritative), otherwise the global file.
+ * Save the sections in `patch` to the project file if one exists (keeps the project-scoped override
+ * authoritative), otherwise the global file. Only those sections change: defaults, the other file's values, and
+ * keys this version does not know are never written in. A file that exists but is not a JSON object is refused.
  */
-	export async function saveConfig(cwd: string, config: PiOmpConfig): Promise<string> {
+export async function saveConfig(cwd: string, patch: ConfigPatch): Promise<string> {
 	const projectPath = projectConfigPath(cwd);
 	const target = (await pathExists(projectPath)) ? projectPath : globalConfigPath();
+	let current: unknown;
+	try {
+		current = (await readJson(target)) ?? {};
+	} catch (err) {
+		throw new Error(`${target} is not valid JSON (${(err as Error).message}); fix or remove it, it was not overwritten`);
+	}
+	const raw = asRecord(current);
+	if (!raw) throw new Error(`${target} does not hold a JSON object; fix or remove it, it was not overwritten`);
 	await fs.mkdir(dirname(target), { recursive: true });
-	await fs.writeFile(target, JSON.stringify(config, null, 2) + "\n", "utf8");
+	await fs.writeFile(target, JSON.stringify({ ...raw, ...patch }, null, 2) + "\n", "utf8");
 	return target;
 }
 

@@ -313,13 +313,13 @@ export function installSettings(pi: ExtensionAPI): void {
 				ctx.ui.notify("pi-omp settings — no changes applied.", "info");
 				return;
 			}
-			const next = await loadConfig(ctx.cwd);
-			next.features = { ...result.features };
-			next.persona = result.persona;
-			// Defensive: if result.roles is absent (older/other build), keep current roles.
-			if (result.roles) next.roles = { ...result.roles };
-			else if (!next.roles) next.roles = {};
-			const target = await saveConfig(ctx.cwd, next);
+			// Only what this screen edits; other sections and unknown keys in the file stay as they are.
+			// Defensive: if result.roles is absent (older/other build), roles are left untouched.
+			const target = await saveConfig(ctx.cwd, {
+				features: { ...result.features },
+				persona: result.persona,
+				...(result.roles ? { roles: { ...result.roles } } : {}),
+			});
 			ctx.ui.notify(`pi-omp settings saved to ${target}. Reloading…`, "info");
 			await ctx.reload();
 		},

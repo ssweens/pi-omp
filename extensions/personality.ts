@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { PiOmpConfig, PersonaName } from "../src/config";
 import { PERSONAS } from "../src/prompts";
-import { loadConfig, saveConfig } from "../src/config";
+import { saveConfig } from "../src/config";
 
 export function installPersona(pi: ExtensionAPI, cfg: PiOmpConfig): void {
 	let active: PersonaName = cfg.persona in PERSONAS ? (cfg.persona as PersonaName) : "default";
@@ -28,9 +28,7 @@ export function installPersona(pi: ExtensionAPI, cfg: PiOmpConfig): void {
 			}
 			const next = choice as PersonaName;
 			active = next;
-			const config = await loadConfig(ctx.cwd);
-			config.persona = next;
-			const target = await saveConfig(ctx.cwd, config);
+			const target = await saveConfig(ctx.cwd, { persona: next });
 			ctx.ui.notify(`Persona → ${next} (saved to ${target})`, "info");
 		},
 	});
